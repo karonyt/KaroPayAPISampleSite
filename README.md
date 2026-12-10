@@ -35,11 +35,13 @@ python3 -m http.server 8000
 サーバー例:
 
 ```sh
-KAROPAY_API_KEY=... node server-example/server.mjs
+KAROPAY_API_KEY=kp_test_... KAROPAY_WEBHOOK_SECRET=whsec_... node server-example/server.mjs
 # http://localhost:8787/
+# Webhook の受け口: POST /karopay/webhook（KaroPay から届くには https の公開 URL が要ります）
 ```
 
-APIキーは KaroEarth の運営が発行します。キーはリポジトリに入れないでください。
+APIキーは KaroPay の開発者ダッシュボード（https://karopay.karon.jp/developers/api-keys）で自分で発行します。
+`kp_test_` のテスト用キーならお金は動きません。キーと Webhook のシークレットはリポジトリに入れないでください。
 
 ## 大事なこと
 

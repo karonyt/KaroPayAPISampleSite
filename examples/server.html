@@ -92,7 +92,7 @@ if (s.status === 'paid' &amp;&amp; s.amount === order.amount &amp;&amp; s.client
     <section class="panel-section">
       <div class="section-head"><div><p>Points</p><h2>実装のポイント</h2></div></div>
       <ul class="hint">
-        <li>APIキーは KaroEarth の運営が発行します。キーはサーバーの環境変数に置き、ブラウザや公開リポジトリには入れません。</li>
+        <li>APIキーは KaroPay の開発者ダッシュボード（/developers/api-keys）で自分で発行します。試すときは kp_test_ のテスト用キーを使うとお金が動きません。キーはサーバーの環境変数に置き、ブラウザや公開リポジトリには入れません。</li>
         <li>注文 ID を <code>Idempotency-Key</code> にすると、通信が切れて送り直しても Checkout は 1 つだけです。</li>
         <li>渡す前に <code>status === "paid"</code>・金額・<code>clientReferenceId</code> の 3 つを確かめ、「渡した」を DB に記録して二重に渡さないようにします。</li>
         <li>購入者が戻ってこなくても渡せるよう、未完了の注文を定期的に読み直します（例: 1 分ごと、期限まで）。</li>

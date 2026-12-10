@@ -1,20 +1,23 @@
 // KaroPay Checkout API（APIキー版）をサーバーから使う例。Node.js 18 以上・依存なし。
 //
-//   KAROPAY_API_KEY=... node server-example/server.mjs
+//   KAROPAY_API_KEY=kp_test_... KAROPAY_WEBHOOK_SECRET=whsec_... node server-example/server.mjs
 //
-// APIキーは運営が発行する（docs.html#merchant-api）。ブラウザに渡してはいけない。
+// APIキーは KaroPay の開発者ダッシュボード（/developers/api-keys）で自分で発行する（docs.html#api-keys）。
+// kp_test_ のテスト用キーならお金は動かない。キーはブラウザに渡してはいけない。
 // このサーバーは:
 //   POST /orders              注文を作り、KaroPay の Checkout を作って URL を返す
 //   GET  /orders/:id          KaroPay に問い合わせて、支払い済みなら商品を渡す
 //   POST /orders/:id/cancel   支払い前の Checkout を取り消す
+//   POST /karopay/webhook     KaroPay からの Webhook を受け、署名を確かめて商品を渡す（docs.html#webhooks）
 //   GET  /                    動作確認用の小さな画面
 
 import { createServer } from 'node:http';
-import { randomUUID } from 'node:crypto';
+import { createHmac, randomUUID, timingSafeEqual } from 'node:crypto';
 
 const API_BASE = (process.env.KAROPAY_API_BASE || 'https://karopay.karon.jp').replace(/\/+$/, '');
 const API_KEY = process.env.KAROPAY_API_KEY || '';
 const PORT = Number(process.env.PORT || 8787);
+const WEBHOOK_SECRET = process.env.KAROPAY_WEBHOOK_SECRET || ''; // whsec_...（無ければ Webhook は受けない）
 const PUBLIC_URL = (process.env.PUBLIC_URL || `http://localhost:${PORT}`).replace(/\/+$/, '');
 
 if (!API_KEY) {
@@ -86,6 +89,35 @@ async function checkOrder(orderId) {
   return { order, status: session.status, matches };
 }
 
+// 処理済みのイベント ID。同じイベントが 2 回届いても 1 回だけ処理する（本番は DB に置く）
+const handledEvents = new Set();
+
+/** KaroPay-Signature: t=<UNIX 秒>,v1=<HMAC-SHA256(secret, `${t}.${生の本文}`) の 16 進> を確かめる */
+function verifySignature(rawBody, header) {
+  const parts = Object.fromEntries(String(header || '').split(',').map(part => {
+    const i = part.indexOf('=');
+    return [part.slice(0, i).trim(), part.slice(i + 1).trim()];
+  }));
+  const t = Number(parts.t);
+  if (!Number.isInteger(t) || Math.abs(Date.now() / 1000 - t) > 300) return false; // 5 分以上ずれた物は捨てる
+  const expected = createHmac('sha256', WEBHOOK_SECRET).update(`${t}.${rawBody}`).digest('hex');
+  const given = String(parts.v1 || '');
+  return given.length === expected.length && timingSafeEqual(Buffer.from(given), Buffer.from(expected));
+}
+
+function handleEvent(event) {
+  if (handledEvents.has(event.id)) return;
+  handledEvents.add(event.id);
+  if (event.type !== 'checkout.session.completed') return;
+  const session = event.data.object; // Webhook の JSON は snake_case
+  const order = orders.get(session.client_reference_id);
+  if (!order || order.sessionId !== session.id || order.amount !== session.amount || order.fulfilled) return;
+  order.fulfilled = true; // 本番はここで「1 回だけ」商品を渡す
+  order.payerName = session.payer;
+  order.subscriptionId = session.subscription || null;
+  console.log(`[webhook fulfill] ${order.id} ${order.itemId} -> ${session.payer} (livemode=${event.livemode})`);
+}
+
 async function cancelOrder(orderId) {
   const order = orders.get(orderId);
   if (!order) throw Object.assign(new Error('ORDER_NOT_FOUND'), { status: 404 });
@@ -110,6 +142,15 @@ const order = new URLSearchParams(location.search).get('order');
 if (order) fetch('/orders/' + encodeURIComponent(order)).then(r => r.json()).then(d => out.textContent = JSON.stringify(d, null, 2));
 </script>`;
 
+async function readRaw(req, max) {
+  let raw = '';
+  for await (const chunk of req) {
+    raw += chunk;
+    if (raw.length > max) throw Object.assign(new Error('TOO_LARGE'), { status: 413 });
+  }
+  return raw;
+}
+
 async function readJson(req) {
   let raw = '';
   for await (const chunk of req) {
@@ -130,6 +171,15 @@ createServer(async (req, res) => {
     if (req.method === 'GET' && url.pathname === '/') {
       res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
       return res.end(PAGE);
+    }
+    if (req.method === 'POST' && url.pathname === '/karopay/webhook') {
+      if (!WEBHOOK_SECRET) return send(res, 404, { ok: false, error: 'WEBHOOK_NOT_CONFIGURED' });
+      const raw = await readRaw(req, 256 * 1024); // 署名は JSON に読み直す前の生の本文で確かめる
+      if (!verifySignature(raw, req.headers['karopay-signature'])) return send(res, 400, { ok: false, error: 'BAD_SIGNATURE' });
+      const event = JSON.parse(raw);
+      send(res, 200, { ok: true }); // 先に 2xx を返す（10 秒以内に返さないと失敗として再送される）
+      try { handleEvent(event); } catch (error) { console.error('[webhook]', error); }
+      return;
     }
     if (req.method === 'POST' && url.pathname === '/orders') {
       const { itemId } = await readJson(req);

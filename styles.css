@@ -673,3 +673,10 @@ code, pre { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospac
   .param-table th, .param-table td { padding: 8px 4px; }
 }
 .example-page .panel-section, .example-page .notice { width: 100%; margin: 0; }
+
+/* 2026-12-11 ドキュメント: 表は横に流せるように・メソッドの色を足す */
+.table-wrap { overflow-x: auto; }
+.method.patch { background: var(--gold); }
+.method.delete { background: var(--red); }
+.docs-toc .group { margin-top: 10px; padding: 0 10px; color: var(--muted); font-size: 11px; font-weight: 950; letter-spacing: .06em; }
+@media (max-width: 900px) { .docs-toc .group { display: none; } }

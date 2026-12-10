@@ -46,7 +46,7 @@
       <ul class="hint">
         <li><code>mode: "subscription"</code> と <code>subscription: { interval, intervalCount }</code> を付けるだけでサブスクになります。12 か月払いは <code>month</code> × 12 です。</li>
         <li>最初の支払いで契約（<code>ksub_...</code>）ができ、戻り先に <code>subscription_id</code> が付きます。特典を渡すときはこの ID と加入者の MCID（<code>payerName</code>）を記録します。</li>
-        <li>料金を変えたいときは受取人が <code>/manage</code> の「サブスク」で変更します。既存の加入者は次回の請求から新しい料金になります。</li>
+        <li>料金を変えたいときは受取人が <code>/developers</code> の「サブスク」で変更します。既存の加入者は次回の請求から新しい料金になります。</li>
         <li>請求に失敗した契約は <code>past_due</code> になります。特典を止めるかどうかは、管理画面の加入者一覧で判断します。</li>
       </ul>
     </section>
