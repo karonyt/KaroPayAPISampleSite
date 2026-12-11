@@ -28,6 +28,7 @@
       <a href="#flow">支払いの流れ</a>
       <a href="#dashboard">開発者ダッシュボード</a>
       <span class="group">認証</span>
+      <a href="#business">事業用アカウント</a>
       <a href="#auth">認証とキー</a>
       <a class="sub" href="#receive-code">サイト用コード</a>
       <a class="sub" href="#api-keys">API キー</a>
@@ -107,11 +108,50 @@
             <tr><td>クーポン</td><td>割引コードの作成・停止・使われた記録（<a href="#coupons">クーポン</a>）。</td></tr>
             <tr><td>サブスク・顧客・アクティビティ</td><td>契約と加入者、顧客ごとの集計、操作の記録。</td></tr>
             <tr><td>API キー</td><td><code>kp_live_</code> / <code>kp_test_</code> キーの発行・停止（<a href="#api-keys">API キー</a>）。</td></tr>
+            <tr><td>事業用アカウント</td><td>個人のお金と分けて売上を受け取るアカウントの作成・切りかえ・出金・閉じる（<a href="#business">事業用アカウント</a>）。</td></tr>
             <tr><td>Webhook・イベント・ログ</td><td>知らせの送り先、起きた出来事、API の呼び出し記録（<a href="#webhooks">Webhook</a>）。</td></tr>
           </tbody>
         </table></div>
         <p>画面の右上の「テストモード」を入れると、同じ画面のまま、上のすべてがテスト用のデータに切り替わります（<a href="#testmode-data">テストモード</a>）。</p>
         <div class="callout">ダッシュボードの操作（キーの発行、返金、クーポンや請求書の作成、Webhook の登録など）は、ログインした画面からだけ行えます。外部のサーバーから API キーで呼べるのは <a href="#merchant-api">Checkout API</a> です。</div>
+      </section>
+
+      <section class="doc-card" id="business">
+        <h2>事業用アカウント</h2>
+        <p>ゲームやショップの売上を、自分の個人のお金と分けて受け取るためのアカウントです。<a href="https://karopay.karon.jp/developers/accounts">ダッシュボードの「事業用アカウント」</a>から作ります。</p>
+        <h3 id="business-create">作り方</h3>
+        <ul>
+          <li>名前（2〜40 文字）と説明（任意・300 文字まで）を決めて「作る」を押します。名前は支払い画面の「受け取り」に出ます。</li>
+          <li>名前は全員の中で 1 つだけです（全角半角・大文字小文字・空白の違いは同じ名前とみなします。<code>BUSINESS_NAME_TAKEN</code>）。「KaroEarth」「KaroPay」「運営」「公式」を含む名前は使えません。</li>
+          <li>1 人が<strong>開いている</strong>事業用アカウントは 3 個までです（<code>BUSINESS_ACCOUNT_LIMIT</code>）。閉じた物は数えません。</li>
+        </ul>
+        <h3 id="business-switch">切りかえ</h3>
+        <p>ダッシュボードの右上で「個人」か事業用アカウントを選ぶと、API キー・Webhook・商品と料金・決済リンク・クーポン・請求書・サブスク・グラフ・イベント・CSV がすべてそのアカウントのものに切りかわります。個人と事業用、事業用どうしのデータは混ざりません。テストモードも、アカウントごとに分かれます。</p>
+        <h3 id="business-keys">キーはアカウントごと</h3>
+        <ul>
+          <li>API キー（<code>kp_live_</code> / <code>kp_test_</code>）と Webhook の送り先は、選んでいるアカウントで発行・登録します。事業用アカウントで発行したキーで作った Checkout の売上は、その事業用アカウントの残高に入ります。</li>
+          <li>Checkout の呼び方は個人のキーと同じです。キーを差し替えるだけで、コードを変える必要はありません。</li>
+          <li>前から使っている個人のキーと Webhook は、そのまま個人のものとして動きます。</li>
+        </ul>
+        <h3 id="business-receive">受け取りは事業名</h3>
+        <p>事業用アカウントあての Checkout・決済リンク・請求書では、支払い画面と払った人の履歴に、MCID ではなく事業名が出ます。Checkout オブジェクトの <code>merchant</code> は次の形になります。</p>
+<pre><code>"merchant": { "id": "biz:ba_...", "name": "事業名", "mcid": "biz:ba_...", "business": true }</code></pre>
+        <p>個人のキーでは <code>"business": false</code> です。持ち主本人も、自分の事業用アカウントの Checkout で払えます（払うのは本人の個人口座から）。</p>
+        <h3 id="business-payout">出金</h3>
+        <ul>
+          <li>事業用アカウントの残高は、ダッシュボードの「出金」から、<strong>持ち主の個人口座へだけ</strong>移せます。ほかの人の口座やゲーム内へ直接は出せません。</li>
+          <li>残高を超える額は出せません（<code>INSUFFICIENT_BALANCE</code>）。出金の記録はアカウントごとに見られます。</li>
+        </ul>
+        <h3 id="business-close">閉じる</h3>
+        <ul>
+          <li>使わなくなった事業用アカウントは、持ち主が「閉じる」で閉じられます。<strong>開き直すことはできません。</strong></li>
+          <li>閉じられるのは、残高が 0 のとき（<code>BUSINESS_BALANCE_NOT_ZERO</code>。先に全額を出金してください）と、続いているサブスクが無いとき（<code>BUSINESS_HAS_ACTIVE_SUBSCRIPTIONS</code>。先に解約してください）だけです。</li>
+          <li>閉じると、そのアカウントの API キー（本番・テスト）はすぐ <code>401 UNAUTHORIZED</code> になり、Webhook は止まります（送っていない分も送りません）。</li>
+          <li>閉じたあとは、新しい Checkout・決済リンク・請求書・サブスクの支払いを受け付けません。閉じる前に作った Checkout や請求書を払おうとしても <code>BUSINESS_ACCOUNT_CLOSED</code> で断り、払う人のお金は動きません。</li>
+          <li>決済・CSV・イベントの記録は消えません。閉じたアカウントも一覧に「閉じた」として残り、切りかえて記録を見られます（作る・変える操作は <code>BUSINESS_ACCOUNT_CLOSED</code>）。</li>
+          <li>閉じた事業名は、ほかの事業用アカウントでは使えないままです。</li>
+        </ul>
+        <div class="callout">Minecraft の名前（MCID）を変えたときは、運営が事業用アカウントを新しい名前へ引き継ぎます。チケットで知らせてください。</div>
       </section>
 
       <section class="doc-card" id="auth">
@@ -716,12 +756,13 @@ GET https://karopay.karon.jp/api/public/shop-icon?path=&lt;item.iconPath&gt;  �
             <tr><td>FORBIDDEN_ORIGIN</td><td>403</td><td>KaroPay の画面用の API をほかのサイトから呼んだ。</td></tr>
             <tr><td>CHECKOUT_SESSION_NOT_FOUND</td><td>404</td><td>Checkout がない（APIキー版では他人の Checkout、本番キーでのテストの Checkout も 404）。</td></tr>
             <tr><td>CHECKOUT_SESSION_NOT_PAYABLE</td><td>400</td><td>取り消そうとした Checkout が open でない。</td></tr>
+            <tr><td>BUSINESS_ACCOUNT_CLOSED</td><td>400</td><td>受け取る事業用アカウントが閉じている（閉じる前に作った Checkout を払おうとした、など）。</td></tr>
             <tr><td>IDEMPOTENCY_KEY_REUSED</td><td>409</td><td>同じ Idempotency-Key で違う中身を送った。</td></tr>
             <tr><td>RATE_LIMITED</td><td>429</td><td>送りすぎ。<code>Retry-After</code>（秒）待つ。</td></tr>
             <tr><td>INTERNAL_ERROR</td><td>500</td><td>KaroPay 側の問題。少し待って再試行。</td></tr>
           </tbody>
         </table></div>
-        <p>ダッシュボードで出るコード（参考）: <code>API_KEY_LIMIT</code>・<code>FORBIDDEN_DISPLAY_NAME</code>・<code>INVALID_DISPLAY_NAME</code>（キー）、<code>WEBHOOK_LIMIT</code>・<code>WEBHOOK_URL_NOT_HTTPS</code>・<code>WEBHOOK_URL_PRIVATE</code>・<code>WEBHOOK_URL_UNRESOLVED</code>・<code>INVALID_WEBHOOK_EVENTS</code>（Webhook）、<code>COUPON_CODE_TAKEN</code>・<code>INVALID_COUPON</code>（クーポン）、<code>INVALID_CUSTOMER</code>・<code>CANNOT_INVOICE_SELF</code>・<code>INVALID_ITEMS</code>・<code>INVALID_DUE</code>・<code>INVOICE_NOT_DRAFT</code>（請求書）、<code>INVALID_RANGE</code>・<code>TOO_MANY_ROWS</code>（CSV）、<code>INSUFFICIENT_BALANCE</code>（残高不足）。</p>
+        <p>ダッシュボードで出るコード（参考）: <code>API_KEY_LIMIT</code>・<code>FORBIDDEN_DISPLAY_NAME</code>・<code>INVALID_DISPLAY_NAME</code>（キー）、<code>WEBHOOK_LIMIT</code>・<code>WEBHOOK_URL_NOT_HTTPS</code>・<code>WEBHOOK_URL_PRIVATE</code>・<code>WEBHOOK_URL_UNRESOLVED</code>・<code>INVALID_WEBHOOK_EVENTS</code>（Webhook）、<code>COUPON_CODE_TAKEN</code>・<code>INVALID_COUPON</code>（クーポン）、<code>INVALID_CUSTOMER</code>・<code>CANNOT_INVOICE_SELF</code>・<code>INVALID_ITEMS</code>・<code>INVALID_DUE</code>・<code>INVOICE_NOT_DRAFT</code>（請求書）、<code>INVALID_RANGE</code>・<code>TOO_MANY_ROWS</code>（CSV）、<code>INSUFFICIENT_BALANCE</code>（残高不足）、<code>BUSINESS_ACCOUNT_LIMIT</code>・<code>BUSINESS_NAME_TAKEN</code>・<code>BUSINESS_BALANCE_NOT_ZERO</code>・<code>BUSINESS_HAS_ACTIVE_SUBSCRIPTIONS</code>・<code>BUSINESS_ACCOUNT_CLOSED</code>・<code>BUSINESS_ACCOUNT_NOT_FOUND</code>（事業用アカウント）。</p>
       </section>
 
       <section class="doc-card" id="limits">
@@ -733,7 +774,8 @@ GET https://karopay.karon.jp/api/public/shop-icon?path=&lt;item.iconPath&gt;  �
             <tr><td>リクエスト本文</td><td>32 KB</td></tr>
             <tr><td>1 回の金額</td><td>100,000,000（購入者の残高が足りなければ払えない）</td></tr>
             <tr><td>Checkout の期限</td><td>既定 30 分・最大 24 時間</td></tr>
-            <tr><td>有効な API キー</td><td>本番 5 本・テスト 5 本</td></tr>
+            <tr><td>事業用アカウント</td><td>1 人が開いている物 3 個（閉じた物は数えない）</td></tr>
+            <tr><td>有効な API キー</td><td>アカウント（個人・事業用それぞれ）ごとに本番 5 本・テスト 5 本</td></tr>
             <tr><td>Webhook の送り先</td><td>本番 5 個・テスト 5 個</td></tr>
             <tr><td>Webhook の待ち時間</td><td>10 秒</td></tr>
             <tr><td>イベント・API ログの保存</td><td>30 日</td></tr>
