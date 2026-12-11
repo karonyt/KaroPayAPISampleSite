@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#101318" />
+  <title>会社の Web ショップ（自分のサイトで売る） | KaroPay の使い方</title>
+  <meta name="description" content="会社がゲーム内で預けたアイテムを、自分で作ったサイトに並べて売る。商品と在庫は KaroPay から読み込み、買うボタンは KaroPay につなぐ。" />
+  <link rel="stylesheet" href="../styles.css" />
+  <style>
+    .ws-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 14px; }
+    .ws-card { border: 1px solid rgba(127,127,127,.3); border-radius: 12px; padding: 14px; display: grid; gap: 8px; align-content: start; }
+    .ws-card img { width: 48px; height: 48px; image-rendering: pixelated; }
+    .ws-card .ws-price { font-size: 1.2rem; font-weight: 700; }
+    .ws-card .ws-meta { font-size: .85rem; opacity: .75; }
+    .ws-card ul { margin: 0; padding-left: 1.1em; font-size: .85rem; }
+    .ws-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+    .ws-row input[type=number] { width: 5em; }
+  </style>
+</head>
+<body>
+  <header class="site-header">
+    <a class="brand" href="../index.html" aria-label="KaroCraft Market">
+      <span>K</span>
+      <strong>KaroPay の使い方</strong>
+    </a>
+    <nav class="site-nav" aria-label="ページ">
+      <a href="../index.html">ショップ</a>
+      <a href="./index.html">使い方の例</a>
+      <a href="../docs.html">API ドキュメント</a>
+    </nav>
+  </header>
+
+  <main class="example-page">
+    <div>
+      <p class="hint"><a href="./index.html">使い方の例</a> / 11</p>
+      <h1>会社の Web ショップ（自分のサイトで売る）</h1>
+    </div>
+    <p class="example-lead">会社がゲームの中の「Web ショップブロック」から預けたアイテムを、自分で作ったサイトに並べて売る例です。商品・値段・在庫は KaroPay から読み込み、「買う」を押すと KaroPay のショップのページへ進みます。支払いが済むと、品物は買った人の配送所に届きます。サーバーも API キーも要りません。</p>
+    <p class="hint">使う API: <code>GET /api/public/shops/:shop</code> ・ 買うリンク <code>/shop/:shop?buy=…</code> ・ <a href="https://github.com/karonyt/KaroPayAPISampleSite/blob/main/examples/webshop.html">このページのソース</a></p>
+
+    <section class="panel-section">
+      <div class="section-head"><div><p>Shop</p><h2>ショップを読み込む</h2></div></div>
+      <div class="form-grid">
+        <label><span>ショップの名前か番号（URL の <code>/shop/</code> のあと）</span><input id="shop" placeholder="例: my-shop または 12" /></label>
+      </div>
+      <div><button class="solid-button" id="load" type="button">読み込む</button></div>
+      <output class="inline-status" id="status"></output>
+    </section>
+
+    <div class="notice ok" id="thanks" hidden></div>
+
+    <section class="panel-section" id="shop-panel" hidden>
+      <div class="section-head"><div><p id="shop-tagline"></p><h2 id="shop-name"></h2></div></div>
+      <p class="hint" id="shop-description"></p>
+      <div class="ws-grid" id="items"></div>
+    </section>
+
+    <section class="panel-section">
+      <div class="section-head"><div><p>Points</p><h2>実装のポイント</h2></div></div>
+      <ul class="hint">
+        <li>商品の一覧は <code>GET https://karopay.karon.jp/api/public/shops/&lt;ショップ&gt;</code> で、だれでも読めます（ログインもキーも不要、どのサイトからでも <code>fetch</code> できます）。<code>stock</code> は「あと何回買えるか」です。</li>
+        <li>買うボタンは、商品の <code>buyUrl</code> に <code>&amp;qty=個数&amp;return=戻り先</code> を足したリンクです。KaroPay のページで買う人が内容を確かめ、「買う」を押して支払います。自分のサイトでお金や品物を動かす処理は要りません。</li>
+        <li><code>return</code>（買ったあとに戻る先）は、会社が KaroPay の管理画面（企業 → Web ショップ → 自分のサイトで売る）に登録したサイトのときだけ使われます。登録していないサイトは、KaroPay のショップのページに戻ります。</li>
+        <li>戻ってきたときは <code>?karopay_order=注文番号</code> が付きます。この例はお礼を出すだけです。品物は KaroPay が届けるので、自分のサイトで確かめ直す必要はありません。</li>
+        <li>名前や説明は、<code>textContent</code> で入れます（<code>innerHTML</code> に入れない）。アイテムの名前に入っている <code>§a</code> などの色の記号は取り除いています。</li>
+      </ul>
+    </section>
+  </main>
+
+  <script type="module">
+const KAROPAY = 'https://karopay.karon.jp';
+const $ = id => document.getElementById(id);
+const clean = text => String(text ?? '').replace(/§./g, '');
+const money = n => `$${Number(n).toLocaleString('ja-JP')}`;
+const SERVERS = { karoearth: 'Earth', resource1: '資源1', resource2: '資源2', resource3: '資源3', resource4: '資源4' };
+const el = (tag, text, cls) => { const node = document.createElement(tag); if (text !== undefined) node.textContent = text; if (cls) node.className = cls; return node; };
+
+function setStatus(text, bad = false) { $('status').textContent = text; $('status').style.color = bad ? '#c0392b' : ''; }
+
+function itemCard(shop, item) {
+  const card = el('div', undefined, 'ws-card');
+  if (item.item.iconPath) {
+    const img = el('img'); img.alt = ''; img.src = `${KAROPAY}/api/public/shop-icon?path=${encodeURIComponent(item.item.iconPath)}`;
+    img.onerror = () => img.remove(); card.append(img);
+  }
+  card.append(el('strong', clean(item.title)));
+  if (item.description) card.append(el('span', item.description, 'ws-meta'));
+  card.append(el('span', money(item.price) + (item.unit > 1 ? `（${item.unit} 個セット）` : ''), 'ws-price'));
+  const props = item.item.properties || {};
+  const details = el('ul');
+  for (const e of props.enchantments || []) details.append(el('li', `${e.typeId} ${e.level}`));
+  if (props.durability?.remaining != null) details.append(el('li', `耐久 ${props.durability.remaining} / ${props.durability.maxDurability}`));
+  for (const line of props.lore || []) details.append(el('li', clean(line)));
+  if (details.children.length) card.append(details);
+  card.append(el('span', `受け取り: ${SERVERS[item.server] || item.server} ・ ${item.stock > 0 ? `あと ${item.stock}` : '売り切れ'}`, 'ws-meta'));
+  const row = el('div', undefined, 'ws-row');
+  const qty = el('input'); qty.type = 'number'; qty.min = 1; qty.max = Math.min(item.stock, 64); qty.value = 1; qty.disabled = item.stock <= 0;
+  const buy = el('a', item.stock > 0 ? '買う' : '売り切れ', 'solid-button');
+  const update = () => {
+    const n = Math.max(1, Math.min(Number(qty.value) || 1, Math.min(item.stock, 64)));
+    const url = new URL(item.buyUrl); // buyUrl は KaroPay が返す。自分で組み立てない
+    url.searchParams.set('qty', String(n));
+    url.searchParams.set('return', location.origin + location.pathname + `?shop=${encodeURIComponent(shop.slug || shop.companyId)}`);
+    if (item.stock > 0 && url.origin === KAROPAY) buy.href = url.toString(); else buy.removeAttribute('href');
+  };
+  qty.addEventListener('input', update); update();
+  row.append(qty, buy); card.append(row);
+  return card;
+}
+
+async function load(shopKey) {
+  const key = String(shopKey || '').trim().toLowerCase();
+  if (!/^[a-z0-9-]{1,30}$/.test(key)) return setStatus('ショップの名前か番号を入れてください。', true);
+  setStatus('読み込んでいます…');
+  try {
+    const response = await fetch(`${KAROPAY}/api/public/shops/${encodeURIComponent(key)}`);
+    const data = await response.json();
+    if (!response.ok || !data.ok) return setStatus(data.error === 'SHOP_NOT_FOUND' ? 'ショップが見つかりません。' : 'いまは読み込めません。少し待ってからもう一度。', true);
+    $('shop-name').textContent = data.shop.name;
+    $('shop-tagline').textContent = data.shop.tagline || 'Web ショップ';
+    $('shop-description').textContent = data.shop.description || '';
+    $('items').replaceChildren(...data.items.map(item => itemCard(data.shop, item)));
+    if (data.items.length === 0) $('items').append(el('p', 'いま売っている物はありません。', 'hint'));
+    $('shop-panel').hidden = false;
+    setStatus(`${data.items.length} 個の商品を読み込みました。`);
+  } catch { setStatus('KaroPay につながりません。', true); }
+}
+
+$('load').addEventListener('click', () => load($('shop').value));
+const query = new URLSearchParams(location.search);
+if (query.get('karopay_order')) { $('thanks').hidden = false; $('thanks').textContent = 'お買い上げありがとうございます。品物はゲームに入ると配送所から届きます。'; }
+if (query.get('shop')) { $('shop').value = query.get('shop'); load(query.get('shop')); }
+  </script>
+</body>
+</html>

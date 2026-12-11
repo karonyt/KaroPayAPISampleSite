@@ -48,6 +48,9 @@
       <a href="#payment-links">決済リンク・商品と料金</a>
       <a href="#after-payment">支払い後（契約・返金）</a>
       <a href="#coupons">クーポン</a>
+      <a href="#webshop">Web ショップ（会社）</a>
+      <a class="sub" href="#webshop-api">商品を読む API</a>
+      <a class="sub" href="#webshop-buy">買うリンク</a>
       <span class="group">知らせ・記録</span>
       <a href="#webhooks">Webhook</a>
       <a class="sub" href="#event-types">イベントの種類</a>
@@ -642,6 +645,61 @@ app.post('/karopay/webhook', express.raw({ type: 'application/json' }), async (r
         </ul>
       </section>
 
+      <section class="doc-card" id="webshop">
+        <h2>Web ショップ（会社がアイテムを売る）</h2>
+        <p>会社（ゲーム内の企業）は、ゲームのアイテムを Web で売れます。エンチャントや名前の付いた物も、そのまま売れます。売れた代金は会社の口座に入り、品物は買った人の配送所に届きます（ゲームに入ると受け取れます）。</p>
+        <ol>
+          <li><strong>預ける</strong>: ゲームの中で「Web ショップブロック」を置き、ブロックを使って売りたい物を預けます（会社の代表か、倉庫に入れる権限のある人）。</li>
+          <li><strong>値段を付ける</strong>: KaroPay の <a href="https://karopay.karon.jp/business/shop">企業 → Web ショップ</a> で、預けた物に値段と「何個ずつ売るか」を決めます。</li>
+          <li><strong>売る</strong>: ショップのページ <code>https://karopay.karon.jp/shop/&lt;ショップ&gt;</code> ができます。色・テーマ・並べ方・URL の名前は会社が決められます。</li>
+        </ol>
+        <ul>
+          <li>出せるのは会社だけです。個人では出せません。</li>
+          <li>在庫は、注文を作ったときに 30 分だけ押さえます。払わないまま 30 分たつと、押さえは外れます。</li>
+          <li>万一、払ったあとに品物を届けられなかったときは、届けられなかった分のお金が自動で返ります。</li>
+          <li>配送所から受け取った物は、もう一度預けることはできません（増殖を防ぐため）。</li>
+          <li>シュルカーボックスは預けられません。</li>
+          <li>売り場に残っている物は、管理画面の「取り出す」で自分の配送所へ戻せます。</li>
+          <li><strong>クーポン</strong>: 会社は管理画面でコードを作れます（% 引きか金額引き・期限・回数・1 人 1 回・商品を限る・最低金額）。買う人が支払い画面でコードを入れると安くなり、会社には実際に払われた額が入ります。</li>
+        </ul>
+
+        <h3 id="webshop-api">商品を読む API（だれでも・どのサイトからでも）</h3>
+        <p>自分で作ったサイトに商品を並べたいときに使います。ログインもキーも要りません。CORS は開いているので、ブラウザから直接 <code>fetch</code> できます。</p>
+        <pre><code>GET https://karopay.karon.jp/api/public/shops            ショップの一覧
+GET https://karopay.karon.jp/api/public/shops/&lt;ショップ&gt;  1 つのショップと商品（&lt;ショップ&gt; は URL の名前か会社の番号）
+GET https://karopay.karon.jp/api/public/shop-icon?path=&lt;item.iconPath&gt;  アイテムの絵（PNG。無ければ 404）</code></pre>
+        <pre><code>{
+  "ok": true,
+  "shop": { "companyId": "12", "slug": "my-shop", "name": "かろん商事", "tagline": "…", "description": "…",
+            "accent": "#22aa66", "theme": "light", "layout": "grid", "banner": "plain",
+            "url": "https://karopay.karon.jp/shop/my-shop" },
+  "items": [{
+    "id": "ksi_…", "title": "ダイヤの剣", "description": "…",
+    "price": 5000,          // 1 回の購入の値段
+    "unit": 1,              // 1 回の購入で届く個数
+    "stock": 3,             // あと何回買えるか（0 は売り切れ）
+    "server": "karoearth",  // 受け取るサーバー
+    "buyUrl": "https://karopay.karon.jp/shop/my-shop?buy=ksi_…",
+    "item": { "typeId": "minecraft:diamond_sword", "name": "…", "iconPath": "textures/items/diamond_sword",
+              "properties": { "nameTag": "…", "lore": [], "enchantments": [{ "typeId": "sharpness", "level": 5 }],
+                              "durability": { "remaining": 1551, "maxDurability": 1561 } } }
+  }]
+}</code></pre>
+        <p>名前や説明は会社が自由に書いた文です。ページに入れるときは <code>textContent</code> を使い、<code>innerHTML</code> には入れないでください。アイテムの名前には <code>§a</code> のような色の記号が入っていることがあります。</p>
+
+        <h3 id="webshop-buy">買うリンク</h3>
+        <p>買うボタンは、商品の <code>buyUrl</code> へのリンクにします。KaroPay のショップのページで、その商品の確認が開いた状態になります。買う人がログインして「買う」を押すと、支払い画面へ進みます。</p>
+        <div class="table-wrap"><table class="param-table">
+          <thead><tr><th>付けるもの</th><th>説明</th></tr></thead>
+          <tbody>
+            <tr><td><code>qty</code></td><td>買う回数（1〜64。在庫まで）。省くと 1。</td></tr>
+            <tr><td><code>return</code></td><td>買ったあと・やめたあとに戻るページ（https）。<strong>会社が管理画面に登録したサイト（5 つまで）のときだけ</strong>使われます。登録していないサイトは、KaroPay のショップのページに戻ります。買えたときは <code>?karopay_order=注文番号</code> が付きます。</td></tr>
+          </tbody>
+        </table></div>
+        <pre><code>&lt;a href="https://karopay.karon.jp/shop/my-shop?buy=ksi_…&amp;qty=2&amp;return=https%3A%2F%2Fexample.github.io%2Fthanks.html"&gt;買う&lt;/a&gt;</code></pre>
+        <p>お金と品物は KaroPay が動かすので、自分のサイトにサーバーは要りません。動く例は <a href="./examples/webshop.html">会社の Web ショップ（自分のサイトで売る）</a> にあります。</p>
+      </section>
+
       <section class="doc-card" id="errors">
         <h2>エラー</h2>
         <p>失敗すると <code>{ "ok": false, "error": "コード" }</code> を返します。Checkout API のおもなコード:</p>
@@ -683,12 +741,12 @@ app.post('/karopay/webhook', express.raw({ type: 'application/json' }), async (r
             <tr><td>受け取りリンク</td><td>1 本 50 人・期限 7 日・同時 20 本</td></tr>
           </tbody>
         </table></div>
-        <p>CORS が許されているのは <code>/api/checkout/public/sessions</code> とその下だけです。APIキー版はサーバーから呼んでください。</p>
+        <p>CORS が許されているのは <code>/api/checkout/public/sessions</code> とその下、それに Web ショップの読み取り（<code>/api/public/shops</code>・<code>/api/public/shop-icon</code>）だけです。APIキー版はサーバーから呼んでください。</p>
       </section>
 
       <section class="doc-card" id="examples">
         <h2>使い方の例</h2>
-        <p>よくある使い方を 10 個、動くページにしました。どれもこのリポジトリの <code>examples/</code> にあり、サイト用コードを入れれば本物の KaroPay で試せます。サーバーの例（APIキー版・Webhook）は <code>server-example/</code> にあります。</p>
+        <p>よくある使い方を 11 個、動くページにしました。どれもこのリポジトリの <code>examples/</code> にあり、サイト用コードを入れれば本物の KaroPay で試せます。サーバーの例（APIキー版・Webhook）は <code>server-example/</code> にあります。</p>
         <p><a class="solid-button dark" href="./examples/index.html">例の一覧へ</a></p>
       </section>
     </main>
